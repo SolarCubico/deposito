@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1f5f8b">
+  <title>Depósito</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Segoe UI, Roboto, Arial, sans-serif; font-size: 16px; background: #f3f5f7; color: #1d2329; }
+    header { background: #1f5f8b; color: #fff; padding: 12px 16px; position: sticky; top: 0; z-index: 5; }
+    header h1 { margin: 0; font-size: 18px; }
+    #estado { font-size: 13px; margin-top: 4px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .punto { width: 10px; height: 10px; border-radius: 50%; display: inline-block; background: #bbb; }
+    .online .punto { background: #3ecf6e; }
+    .offline .punto { background: #f0a030; }
+    nav { display: flex; background: #fff; border-bottom: 1px solid #d9dee3; }
+    nav button { flex: 1; border: 0; background: none; padding: 12px 4px; font-size: 15px; color: #56616b; border-bottom: 3px solid transparent; }
+    nav button.activo { color: #1f5f8b; border-bottom-color: #1f5f8b; font-weight: 600; }
+    main { padding: 16px; max-width: 560px; margin: 0 auto; }
+    .card { background: #fff; border-radius: 10px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    label { display: block; font-weight: 600; font-size: 14px; margin: 12px 0 4px; }
+    label:first-child { margin-top: 0; }
+    input, select, textarea { width: 100%; padding: 10px; font-size: 16px; border: 1px solid #c5ccd3; border-radius: 6px; background: #fff; }
+    .stock { font-size: 13px; color: #56616b; margin-top: 4px; min-height: 1em; }
+    .btn { width: 100%; padding: 14px; font-size: 16px; border: 0; border-radius: 8px; background: #1f5f8b; color: #fff; font-weight: 600; margin-top: 16px; }
+    .btn.sec { background: #e7ecf0; color: #1d2329; }
+    .btn:disabled { opacity: .5; }
+    .msg { margin-top: 12px; padding: 10px; border-radius: 6px; font-size: 14px; display: none; }
+    .msg.ok { display: block; background: #e5f6ea; color: #17602f; }
+    .msg.err { display: block; background: #fdeaea; color: #8f1d1d; }
+    .msg.info { display: block; background: #fff6e0; color: #7a5200; }
+    .oculto { display: none; }
+    .item { border-top: 1px solid #eceff2; padding: 10px 0; font-size: 14px; }
+    .item:first-of-type { border-top: 0; }
+    .item small { color: #56616b; display: block; }
+    .item .err { color: #8f1d1d; }
+    .fila { display: flex; gap: 10px; }
+    .fila > * { flex: 1; }
+    h2 { font-size: 16px; margin: 0 0 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Depósito – movimientos</h1>
+    <div id="estado">
+      <span id="conexion"><span class="punto"></span> <span id="conexionTxt">…</span></span>
+      <span id="pendTxt"></span>
+      <span id="catTxt"></span>
+    </div>
+  </header>
+
+  <nav>
+    <button data-tab="retiro" class="activo">Retiro</button>
+    <button data-tab="ingreso">Ingreso</button>
+    <button data-tab="mover">Mover</button>
+    <button data-tab="alta">Alta</button>
+    <button data-tab="cola">Pendientes</button>
+  </nav>
+
+  <main>
+    <!-- Operador (se pide una sola vez) -->
+    <div class="card oculto" id="cardOperador">
+      <h2>¿Quién usa este celular?</h2>
+      <label for="operador">Tu nombre</label>
+      <input id="operador" placeholder="Nombre y apellido">
+      <button class="btn" id="btnOperador">Guardar</button>
+    </div>
+
+    <!-- RETIRO / INGRESO (mismo formulario) -->
+    <div class="card tab" id="tab-retiro">
+      <label for="ubic">Ubicación</label>
+      <select id="ubic"></select>
+
+      <label for="buscar">Material</label>
+      <input id="buscar" placeholder="Buscar por ID o nombre…" autocomplete="off">
+      <select id="material" style="margin-top:6px"></select>
+      <div class="stock" id="stockInfo"></div>
+
+      <label for="cant">Cantidad</label>
+      <input id="cant" type="number" inputmode="numeric" min="1" step="1">
+
+      <label for="coment">Comentario (opcional)</label>
+      <input id="coment" placeholder="Ej.: OT, parque, motivo">
+
+      <button class="btn" id="btnRetiroIngreso">Registrar retiro</button>
+      <div class="msg" id="msgRI"></div>
+    </div>
+
+    <!-- MOVER -->
+    <div class="card tab oculto" id="tab-mover">
+      <label for="mOrigen">Origen</label>
+      <select id="mOrigen"></select>
+
+      <label for="mBuscar">Material</label>
+      <input id="mBuscar" placeholder="Buscar por ID o nombre…" autocomplete="off">
+      <select id="mMaterial" style="margin-top:6px"></select>
+      <div class="stock" id="mStockInfo"></div>
+
+      <label for="mDestino">Destino</label>
+      <select id="mDestino"></select>
+
+      <label for="mCant">Cantidad</label>
+      <input id="mCant" type="number" inputmode="numeric" min="1" step="1">
+
+      <label for="mComent">Comentario (opcional)</label>
+      <input id="mComent">
+
+      <button class="btn" id="btnMover">Registrar movimiento</button>
+      <div class="msg" id="msgM"></div>
+    </div>
+
+    <!-- ALTA -->
+    <div class="card tab oculto" id="tab-alta">
+      <label for="aUbic">Ubicación</label>
+      <select id="aUbic"></select>
+
+      <label for="aId">ID</label>
+      <input id="aId" placeholder="Ej.: SBX-044" autocapitalize="characters">
+      <div class="stock" id="aIdInfo"></div>
+
+      <label for="aNombre">Nombre del equipo</label>
+      <input id="aNombre">
+
+      <label for="aDesc">Descripción (opcional)</label>
+      <input id="aDesc">
+
+      <div class="fila">
+        <div>
+          <label for="aCant">Cantidad</label>
+          <input id="aCant" type="number" inputmode="numeric" min="0" step="1">
+        </div>
+        <div>
+          <label for="aUnidad">Unidad</label>
+          <input id="aUnidad" list="unidades" placeholder="ud">
+          <datalist id="unidades">
+            <option value="ud"><option value="mts"><option value="kg"><option value="lts">
+            <option value="rollo"><option value="caja"><option value="kit"><option value="par">
+          </datalist>
+        </div>
+      </div>
+
+      <div class="fila">
+        <div>
+          <label for="aEstado">Estado</label>
+          <select id="aEstado">
+            <option>Alta</option><option>Reparación</option><option>Baja</option>
+          </select>
+        </div>
+        <div>
+          <label for="aMin">Stock mínimo</label>
+          <input id="aMin" type="number" inputmode="numeric" min="0" step="1">
+        </div>
+      </div>
+
+      <label for="aComent">Observaciones (opcional)</label>
+      <input id="aComent">
+
+      <details style="margin-top:12px">
+        <summary style="font-size:14px;color:#56616b">Más datos (marca, modelo, serie, proveedor, precio)</summary>
+        <div class="fila">
+          <div><label for="aMarca">Marca</label><input id="aMarca"></div>
+          <div><label for="aModelo">Modelo</label><input id="aModelo"></div>
+        </div>
+        <label for="aSerie">N° de serie</label>
+        <input id="aSerie">
+        <div class="fila">
+          <div><label for="aProv">Proveedor</label><input id="aProv"></div>
+          <div><label for="aNProv">N° proveedor</label><input id="aNProv" inputmode="tel"></div>
+        </div>
+        <div class="fila">
+          <div><label for="aPrecio">Precio</label><input id="aPrecio" type="number" inputmode="decimal" min="0" step="0.01"></div>
+          <div>
+            <label for="aMoneda">Moneda</label>
+            <select id="aMoneda"><option value="">—</option><option>USD</option><option>UYU</option><option>EUR</option></select>
+          </div>
+        </div>
+      </details>
+
+      <button class="btn" id="btnAlta">Registrar alta</button>
+      <div class="msg" id="msgA"></div>
+    </div>
+
+    <!-- COLA -->
+    <div class="tab oculto" id="tab-cola">
+      <div class="card">
+        <h2>Pendientes de enviar</h2>
+        <div id="listaPend"></div>
+        <button class="btn" id="btnSync">Sincronizar ahora</button>
+        <div class="msg" id="msgSync"></div>
+      </div>
+      <div class="card">
+        <h2>Rechazados por el servidor</h2>
+        <div id="listaRech"></div>
+      </div>
+      <div class="card">
+        <h2>Configuración</h2>
+        <div class="stock" id="cfgInfo"></div>
+        <button class="btn sec" id="btnCambiarOp">Cambiar operador</button>
+        <button class="btn sec" id="btnRecargarCat">Actualizar lista de materiales</button>
+      </div>
+    </div>
+  </main>
+
+<script>
+/******** CONFIGURACIÓN ********/
+// URL de la implementación de Apps Script (termina en /exec)
+const APPS_URL = 'https://script.google.com/macros/s/AKfycbxg-pQcjrCbRKuKc4SBRX0CtDUH0I8yyacvuFT4Kezsnh2W5gl4yn-zGR9_AfyClELk/exec';
+// Debe ser igual a SYNC_TOKEN en Sync.gs
+const SYNC_TOKEN = 'deposito-cubico-2026-xk93';
+
+/******** Almacenamiento local ********/
+const K = { cat: 'dep_catalogo', cola: 'dep_cola', rech: 'dep_rechazados', op: 'dep_operador' };
+const leer = (k, def) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return def; } };
+const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { alert('No se pudo guardar en el teléfono: ' + e.message); } };
+
+let catalogo = leer(K.cat, null);   // {ubicaciones, materiales, generado}
+let cola = leer(K.cola, []);        // movimientos pendientes
+let rechazados = leer(K.rech, []);  // movimientos que el servidor rechazó
+let sincronizando = false;
+
+const $ = id => document.getElementById(id);
+const uid = () => (crypto.randomUUID ? crypto.randomUUID()
+  : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
+const operador = () => localStorage.getItem(K.op) || '';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/******** Catálogo ********/
+function materialesDe(ubic) { return (catalogo && catalogo.materiales[ubic]) || []; }
+function buscarMaterial(ubic, id) { return materialesDe(ubic).find(m => m.id.toUpperCase() === String(id).toUpperCase()); }
+
+function llenarUbicaciones() {
+  const ubics = (catalogo && catalogo.ubicaciones) || [];
+  ['ubic', 'mOrigen', 'mDestino', 'aUbic'].forEach(sid => {
+    const sel = $(sid), prev = sel.value;
+    sel.innerHTML = '<option value="">Seleccioná…</option>' +
+      ubics.map(u => `<option value="${esc(u)}">${esc(u)}</option>`).join('');
+    if (ubics.includes(prev)) sel.value = prev;
+  });
+}
+
+function llenarMateriales(selId, ubic, filtro) {
+  const sel = $(selId), prev = sel.value;
+  const f = (filtro || '').trim().toLowerCase();
+  const lista = materialesDe(ubic).filter(m => !f || m.id.toLowerCase().includes(f) || m.nombre.toLowerCase().includes(f));
+  sel.innerHTML = `<option value="">${ubic ? (lista.length ? 'Seleccioná un material…' : 'Sin resultados') : 'Elegí la ubicación primero'}</option>` +
+    lista.map(m => `<option value="${esc(m.id)}">${esc(m.id)} — ${esc(m.nombre)}</option>`).join('');
+  if (lista.some(m => m.id === prev)) sel.value = prev;
+  else if (lista.length === 1) sel.value = lista[0].id;
+}
+
+function mostrarStock(infoId, ubic, id) {
+  const m = id ? buscarMaterial(ubic, id) : null;
+  $(infoId).textContent = m ? `Stock según el teléfono: ${m.stock} ${m.unidad || ''}` : '';
+}
+
+// Ajuste local para que los siguientes movimientos vean el stock actualizado
+function ajustarLocal(ubic, id, delta, plantilla) {
+  if (!catalogo) return;
+  const lista = catalogo.materiales[ubic] || (catalogo.materiales[ubic] = []);
+  let m = lista.find(x => x.id.toUpperCase() === String(id).toUpperCase());
+  if (!m) { m = { id, nombre: plantilla ? plantilla.nombre : '', unidad: plantilla ? plantilla.unidad : '', stock: 0 }; lista.push(m); }
+  m.stock = Math.max(0, (m.stock || 0) + delta);
+  guardar(K.cat, catalogo);
+}
+
+async function descargarCatalogo() {
+  const r = await fetchTimeout(`${APPS_URL}?action=catalogo&token=${encodeURIComponent(SYNC_TOKEN)}`, {}, 20000);
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'Error al obtener catálogo');
+  aplicarCatalogoServidor(j.catalogo);
+}
+
+// El catálogo del servidor no incluye lo que sigue en cola: se vuelve a aplicar encima
+function aplicarCatalogoServidor(cat) {
+  catalogo = cat;
+  cola.forEach(op => efectoLocal(op));
+  guardar(K.cat, catalogo);
+  refrescarTodo();
+}
+
+function efectoLocal(op) {
+  const n = parseInt(op.cantidad, 10) || 0;
+  if (op.tipo === 'retiro') ajustarLocal(op.ubicacion, op.id, -n);
+  if (op.tipo === 'ingreso') ajustarLocal(op.ubicacion, op.id, n);
+  if (op.tipo === 'alta') ajustarLocal(op.ubicacion, op.id, n, { nombre: op.nombreEquipo, unidad: op.unidad });
+  if (op.tipo === 'mover') {
+    const m = buscarMaterial(op.origen, op.id);
+    ajustarLocal(op.origen, op.id, -n);
+    ajustarLocal(op.destino, op.id, n, m);
+  }
+}
+
+/******** Cola ********/
+function encolar(op) {
+  op.uid = uid();
+  op.fecha = new Date().toISOString();
+  op.operador = operador();
+  cola.push(op);
+  guardar(K.cola, cola);
+  efectoLocal(op);
+  refrescarTodo();
+  sincronizar(); // intenta enviar ya; si no hay señal queda guardado
+}
+
+async function sincronizar(manual) {
+  if (sincronizando) return;
+  if (!cola.length) {
+    if (manual) { try { await descargarCatalogo(); msg('msgSync', 'ok', 'Nada pendiente. Lista de materiales actualizada.'); } catch (e) { msg('msgSync', 'info', 'Sin conexión. Se reintentará solo.'); } }
+    return;
+  }
+  sincronizando = true;
+  pintarEstado();
+  const lote = cola.slice();
+  try {
+    // Content-Type text/plain para que el navegador no haga "preflight" (Apps Script no lo soporta)
+    const r = await fetchTimeout(APPS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ token: SYNC_TOKEN, ops: lote })
+    }, 45000);
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || 'Respuesta inválida');
+
+    const porUid = {};
+    (j.resultados || []).forEach(x => { porUid[x.uid] = x; });
+    let enviados = 0, errores = 0;
+    cola = cola.filter(op => {
+      const res = porUid[op.uid];
+      if (!res) return true;                     // no procesado: queda en cola
+      if (res.estado === 'ERROR') { rechazados.push({ ...op, mensaje: res.mensaje }); errores++; }
+      else enviados++;
+      return false;
+    });
+    guardar(K.cola, cola);
+    guardar(K.rech, rechazados);
+    if (j.catalogo) aplicarCatalogoServidor(j.catalogo);
+    msg('msgSync', errores ? 'err' : 'ok',
+      `Enviados: ${enviados}.` + (errores ? ` Rechazados: ${errores} (ver abajo).` : ''));
+  } catch (e) {
+    if (manual) msg('msgSync', 'info', 'Sin conexión o servidor no disponible. Los movimientos siguen guardados y se reintentará solo.');
+  } finally {
+    sincronizando = false;
+    refrescarTodo();
+  }
+}
+
+function fetchTimeout(url, opts, ms) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  return fetch(url, { ...opts, signal: ctrl.signal, redirect: 'follow' }).finally(() => clearTimeout(t));
+}
+
+/******** UI ********/
+function msg(id, tipo, texto) { const el = $(id); el.className = 'msg ' + tipo; el.textContent = texto; }
+
+function describir(op) {
+  const n = `${op.cantidad} × ${op.id}`;
+  if (op.tipo === 'retiro') return `Retiro ${n} de ${op.ubicacion}`;
+  if (op.tipo === 'ingreso') return `Ingreso ${n} en ${op.ubicacion}`;
+  if (op.tipo === 'mover') return `Mover ${n}: ${op.origen} → ${op.destino}`;
+  if (op.tipo === 'alta') return `Alta ${n} (${op.nombreEquipo || ''}) en ${op.ubicacion}`;
+  return op.tipo;
+}
+const fechaCorta = iso => new Date(iso).toLocaleString('es-UY', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+function pintarEstado() {
+  const on = navigator.onLine;
+  $('conexion').className = on ? 'online' : 'offline';
+  $('conexionTxt').textContent = sincronizando ? 'Enviando…' : (on ? 'Con señal' : 'Sin señal – se guarda en el teléfono');
+  $('pendTxt').textContent = cola.length ? `· ${cola.length} pendiente(s)` : '· todo enviado';
+  $('catTxt').textContent = rechazados.length ? `· ⚠ ${rechazados.length} rechazado(s)` : '';
+}
+
+function pintarCola() {
+  $('listaPend').innerHTML = cola.length
+    ? cola.map(op => `<div class="item">${esc(describir(op))}<small>${fechaCorta(op.fecha)} · ${esc(op.operador)}</small></div>`).join('')
+    : '<div class="stock">No hay movimientos pendientes.</div>';
+  $('listaRech').innerHTML = rechazados.length
+    ? rechazados.map((op, i) => `<div class="item">${esc(describir(op))}<small>${fechaCorta(op.fecha)} · ${esc(op.operador)}</small>
+        <small class="err">${esc(op.mensaje)}</small>
+        <button class="btn sec" style="padding:8px;margin-top:6px" onclick="descartarRech(${i})">Entendido, quitar de la lista</button></div>`).join('')
+    : '<div class="stock">Ninguno.</div>';
+  $('cfgInfo').textContent = `Operador: ${operador() || '—'} · Lista de materiales: ${catalogo ? fechaCorta(catalogo.generado) : 'no descargada'}`;
+}
+window.descartarRech = i => { rechazados.splice(i, 1); guardar(K.rech, rechazados); refrescarTodo(); };
+
+function refrescarTodo() {
+  llenarUbicaciones();
+  llenarMateriales('material', $('ubic').value, $('buscar').value);
+  llenarMateriales('mMaterial', $('mOrigen').value, $('mBuscar').value);
+  mostrarStock('stockInfo', $('ubic').value, $('material').value);
+  mostrarStock('mStockInfo', $('mOrigen').value, $('mMaterial').value);
+  pintarEstado();
+  pintarCola();
+}
+
+let tabActual = 'retiro';
+function cambiarTab(t) {
+  tabActual = t;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('activo', b.dataset.tab === t));
+  document.querySelectorAll('.tab').forEach(el => el.classList.add('oculto'));
+  $(t === 'ingreso' ? 'tab-retiro' : 'tab-' + t).classList.remove('oculto');
+  $('btnRetiroIngreso').textContent = t === 'ingreso' ? 'Registrar ingreso' : 'Registrar retiro';
+  $('msgRI').className = 'msg';
+}
+
+/******** Acciones ********/
+function leerCant(id, min) {
+  const n = parseInt($(id).value, 10);
+  return Number.isFinite(n) && n >= min ? n : null;
+}
+
+$('btnRetiroIngreso').onclick = () => {
+  const tipo = tabActual === 'ingreso' ? 'ingreso' : 'retiro';
+  const ubicacion = $('ubic').value, id = $('material').value, cantidad = leerCant('cant', 1);
+  if (!ubicacion) return msg('msgRI', 'err', 'Elegí la ubicación.');
+  if (!id) return msg('msgRI', 'err', 'Elegí el material.');
+  if (!cantidad) return msg('msgRI', 'err', 'Cantidad inválida.');
+  const m = buscarMaterial(ubicacion, id);
+  if (tipo === 'retiro' && m && cantidad > m.stock)
+    return msg('msgRI', 'err', `Stock insuficiente según el teléfono (${m.stock}).`);
+  encolar({ tipo, ubicacion, id, cantidad, comentario: $('coment').value.trim() });
+  $('cant').value = ''; $('coment').value = '';
+  msg('msgRI', navigator.onLine ? 'ok' : 'info', navigator.onLine ? 'Registrado. Enviando…' : 'Guardado en el teléfono. Se enviará cuando haya señal.');
+};
+
+$('btnMover').onclick = () => {
+  const origen = $('mOrigen').value, destino = $('mDestino').value, id = $('mMaterial').value, cantidad = leerCant('mCant', 1);
+  if (!origen || !destino) return msg('msgM', 'err', 'Elegí origen y destino.');
+  if (origen === destino) return msg('msgM', 'err', 'Origen y destino son iguales.');
+  if (!id) return msg('msgM', 'err', 'Elegí el material.');
+  if (!cantidad) return msg('msgM', 'err', 'Cantidad inválida.');
+  const m = buscarMaterial(origen, id);
+  if (m && cantidad > m.stock) return msg('msgM', 'err', `Stock insuficiente en origen según el teléfono (${m.stock}).`);
+  encolar({ tipo: 'mover', origen, destino, id, cantidad, comentario: $('mComent').value.trim() });
+  $('mCant').value = ''; $('mComent').value = '';
+  msg('msgM', navigator.onLine ? 'ok' : 'info', navigator.onLine ? 'Registrado. Enviando…' : 'Guardado en el teléfono. Se enviará cuando haya señal.');
+};
+
+$('btnAlta').onclick = () => {
+  const ubicacion = $('aUbic').value, id = $('aId').value.trim().toUpperCase(), cantidad = leerCant('aCant', 0);
+  const nombreEquipo = $('aNombre').value.trim();
+  if (!ubicacion) return msg('msgA', 'err', 'Elegí la ubicación.');
+  if (!id) return msg('msgA', 'err', 'Falta el ID.');
+  if (!nombreEquipo && !buscarMaterial(ubicacion, id)) return msg('msgA', 'err', 'Falta el nombre del equipo.');
+  if (cantidad === null) return msg('msgA', 'err', 'Cantidad inválida.');
+  encolar({
+    tipo: 'alta', ubicacion, id, cantidad, nombreEquipo,
+    descripcion: $('aDesc').value.trim(), unidad: $('aUnidad').value.trim(),
+    estado: $('aEstado').value, stockMinimo: $('aMin').value,
+    fechaIngreso: new Date().toISOString().slice(0, 10),
+    responsable: operador(), comentario: $('aComent').value.trim(),
+    marca: $('aMarca').value.trim(), modelo: $('aModelo').value.trim(), numeroSerie: $('aSerie').value.trim(),
+    nombreProveedor: $('aProv').value.trim(), numeroProveedor: $('aNProv').value.trim(),
+    precio: $('aPrecio').value, moneda: $('aMoneda').value
+  });
+  ['aId', 'aNombre', 'aDesc', 'aCant', 'aUnidad', 'aMin', 'aComent', 'aMarca', 'aModelo', 'aSerie',
+   'aProv', 'aNProv', 'aPrecio', 'aMoneda'].forEach(x => $(x).value = '');
+  $('aIdInfo').textContent = '';
+  msg('msgA', navigator.onLine ? 'ok' : 'info', navigator.onLine ? 'Registrado. Enviando…' : 'Guardado en el teléfono. Se enviará cuando haya señal.');
+};
+
+$('aId').oninput = () => {
+  const m = buscarMaterial($('aUbic').value, $('aId').value.trim());
+  $('aIdInfo').textContent = m ? `Ya existe (${m.nombre}, stock ${m.stock}): se sumará la cantidad.` : '';
+};
+
+/******** Eventos ********/
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => cambiarTab(b.dataset.tab));
+$('ubic').onchange = () => { $('buscar').value = ''; refrescarTodo(); };
+$('buscar').oninput = () => { llenarMateriales('material', $('ubic').value, $('buscar').value); mostrarStock('stockInfo', $('ubic').value, $('material').value); };
+$('material').onchange = () => mostrarStock('stockInfo', $('ubic').value, $('material').value);
+$('mOrigen').onchange = () => { $('mBuscar').value = ''; refrescarTodo(); };
+$('mBuscar').oninput = () => { llenarMateriales('mMaterial', $('mOrigen').value, $('mBuscar').value); mostrarStock('mStockInfo', $('mOrigen').value, $('mMaterial').value); };
+$('mMaterial').onchange = () => mostrarStock('mStockInfo', $('mOrigen').value, $('mMaterial').value);
+$('aUbic').onchange = () => $('aId').oninput();
+$('btnSync').onclick = () => sincronizar(true);
+$('btnRecargarCat').onclick = () => sincronizar(true);
+$('btnCambiarOp').onclick = () => { $('operador').value = operador(); $('cardOperador').classList.remove('oculto'); };
+$('btnOperador').onclick = () => {
+  const n = $('operador').value.trim();
+  if (!n) return;
+  localStorage.setItem(K.op, n);
+  $('cardOperador').classList.add('oculto');
+  refrescarTodo();
+};
+
+window.addEventListener('online', () => { pintarEstado(); sincronizar(); });
+window.addEventListener('offline', pintarEstado);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); });
+setInterval(() => { if (cola.length) sincronizar(); }, 60000);
+
+/******** Inicio ********/
+if (!operador()) $('cardOperador').classList.remove('oculto');
+refrescarTodo();
+if (cola.length) sincronizar(); else descargarCatalogo().catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
