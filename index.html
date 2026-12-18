@@ -34,6 +34,8 @@
     .msg.err { display: block; background: #fdeaea; color: #8f1d1d; }
     .msg.info { display: block; background: #fff6e0; color: #7a5200; }
     .oculto { display: none; }
+    body.sin-sesion nav, body.sin-sesion .tab { display: none !important; }
+    .pin { font-size: 24px; letter-spacing: 6px; text-align: center; }
     .item { border-top: 1px solid #eceff2; padding: 10px 0; font-size: 14px; }
     .item:first-of-type { border-top: 0; }
     .item small { color: #56616b; display: block; }
@@ -63,11 +65,13 @@
 
   <main>
     <!-- Operador (se pide una sola vez) -->
-    <div class="card oculto" id="cardOperador">
-      <h2>¿Quién usa este celular?</h2>
-      <label for="operador">Tu nombre</label>
-      <input id="operador" placeholder="Nombre y apellido">
-      <button class="btn" id="btnOperador">Guardar</button>
+    <div class="card oculto" id="cardLogin">
+      <h2>Ingresá tu PIN</h2>
+      <p class="stock">La primera vez se necesita señal. Después la app funciona sin conexión.</p>
+      <label for="pin">PIN</label>
+      <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="10">
+      <button class="btn" id="btnLogin">Entrar</button>
+      <div class="msg" id="msgLogin"></div>
     </div>
 
     <!-- RETIRO / INGRESO (mismo formulario) -->
@@ -199,7 +203,7 @@
       <div class="card">
         <h2>Configuración</h2>
         <div class="stock" id="cfgInfo"></div>
-        <button class="btn sec" id="btnCambiarOp">Cambiar operador</button>
+        <button class="btn sec" id="btnSalir">Cerrar sesión</button>
         <button class="btn sec" id="btnRecargarCat">Actualizar lista de materiales</button>
       </div>
     </div>
@@ -209,11 +213,10 @@
 /******** CONFIGURACIÓN ********/
 // URL de la implementación de Apps Script (termina en /exec)
 const APPS_URL = 'https://script.google.com/macros/s/AKfycbxg-pQcjrCbRKuKc4SBRX0CtDUH0I8yyacvuFT4Kezsnh2W5gl4yn-zGR9_AfyClELk/exec';
-// Debe ser igual a SYNC_TOKEN en Sync.gs
-const SYNC_TOKEN = 'deposito-cubico-2026-xk93';
+// No hay claves en este archivo: cada operador ingresa su PIN, que verifica el servidor.
 
 /******** Almacenamiento local ********/
-const K = { cat: 'dep_catalogo', cola: 'dep_cola', rech: 'dep_rechazados', op: 'dep_operador' };
+const K = { cat: 'dep_catalogo', cola: 'dep_cola', rech: 'dep_rechazados', op: 'dep_operador', pin: 'dep_pin' };
 const leer = (k, def) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return def; } };
 const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { alert('No se pudo guardar en el teléfono: ' + e.message); } };
 
@@ -226,6 +229,22 @@ const $ = id => document.getElementById(id);
 const uid = () => (crypto.randomUUID ? crypto.randomUUID()
   : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
 const operador = () => localStorage.getItem(K.op) || '';
+const pinGuardado = () => { try { return localStorage.getItem(K.pin) || ''; } catch (e) { return ''; } };
+
+/** POST al servidor. Si el PIN ya no vale, cierra la sesión (la cola queda guardada). */
+async function llamar(action, extra, ms) {
+  const r = await fetchTimeout(APPS_URL, {
+    method: 'POST',
+    // text/plain evita el "preflight" que Apps Script no soporta
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action, pin: pinGuardado(), ...(extra || {}) })
+  }, ms || 30000);
+  const j = await r.json();
+  if (j.auth === false) { pedirLogin(j.error); const e = new Error(j.error); e.auth = true; throw e; }
+  if (!j.ok) throw new Error(j.error || 'Respuesta inválida');
+  if (j.nombre) localStorage.setItem(K.op, j.nombre);
+  return j;
+}
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /******** Catálogo ********/
@@ -268,9 +287,8 @@ function ajustarLocal(ubic, id, delta, plantilla) {
 }
 
 async function descargarCatalogo() {
-  const r = await fetchTimeout(`${APPS_URL}?action=catalogo&token=${encodeURIComponent(SYNC_TOKEN)}`, {}, 20000);
-  const j = await r.json();
-  if (!j.ok) throw new Error(j.error || 'Error al obtener catálogo');
+  if (!pinGuardado()) return;
+  const j = await llamar('catalogo', {}, 20000);
   aplicarCatalogoServidor(j.catalogo);
 }
 
@@ -307,7 +325,7 @@ function encolar(op) {
 }
 
 async function sincronizar(manual) {
-  if (sincronizando) return;
+  if (sincronizando || !pinGuardado()) return;
   if (!cola.length) {
     if (manual) { try { await descargarCatalogo(); msg('msgSync', 'ok', 'Nada pendiente. Lista de materiales actualizada.'); } catch (e) { msg('msgSync', 'info', 'Sin conexión. Se reintentará solo.'); } }
     return;
@@ -317,13 +335,7 @@ async function sincronizar(manual) {
   const lote = cola.slice();
   try {
     // Content-Type text/plain para que el navegador no haga "preflight" (Apps Script no lo soporta)
-    const r = await fetchTimeout(APPS_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ token: SYNC_TOKEN, ops: lote })
-    }, 45000);
-    const j = await r.json();
-    if (!j.ok) throw new Error(j.error || 'Respuesta inválida');
+    const j = await llamar('sync', { ops: lote }, 45000);
 
     const porUid = {};
     (j.resultados || []).forEach(x => { porUid[x.uid] = x; });
@@ -341,7 +353,7 @@ async function sincronizar(manual) {
     msg('msgSync', errores ? 'err' : 'ok',
       `Enviados: ${enviados}.` + (errores ? ` Rechazados: ${errores} (ver abajo).` : ''));
   } catch (e) {
-    if (manual) msg('msgSync', 'info', 'Sin conexión o servidor no disponible. Los movimientos siguen guardados y se reintentará solo.');
+    if (manual && !e.auth) msg('msgSync', 'info', 'Sin conexión o servidor no disponible. Los movimientos siguen guardados y se reintentará solo.');
   } finally {
     sincronizando = false;
     refrescarTodo();
@@ -480,13 +492,47 @@ $('mMaterial').onchange = () => mostrarStock('mStockInfo', $('mOrigen').value, $
 $('aUbic').onchange = () => $('aId').oninput();
 $('btnSync').onclick = () => sincronizar(true);
 $('btnRecargarCat').onclick = () => sincronizar(true);
-$('btnCambiarOp').onclick = () => { $('operador').value = operador(); $('cardOperador').classList.remove('oculto'); };
-$('btnOperador').onclick = () => {
-  const n = $('operador').value.trim();
-  if (!n) return;
-  localStorage.setItem(K.op, n);
-  $('cardOperador').classList.add('oculto');
+function pedirLogin(motivo) {
+  try { localStorage.removeItem(K.pin); } catch (e) {}
+  document.body.classList.add('sin-sesion');
+  $('cardLogin').classList.remove('oculto');
+  if (motivo) msg('msgLogin', 'err', motivo + (cola.length ? ` Tenés ${cola.length} movimiento(s) guardado(s): se envían al volver a entrar.` : ''));
+  pintarEstado();
+}
+
+$('btnLogin').onclick = async () => {
+  const pin = $('pin').value.trim();
+  if (!/^\d{6,10}$/.test(pin)) return msg('msgLogin', 'err', 'El PIN tiene entre 6 y 10 números.');
+  $('btnLogin').disabled = true;
+  msg('msgLogin', 'info', 'Verificando…');
+  try {
+    localStorage.setItem(K.pin, pin);
+    const j = await llamar('login', {}, 20000);
+    $('pin').value = '';
+    $('cardLogin').classList.add('oculto');
+    $('msgLogin').className = 'msg';
+    document.body.classList.remove('sin-sesion');
+    msg('msgRI', 'ok', `Hola ${j.nombre}.`);
+    refrescarTodo();
+    if (cola.length) sincronizar(); else descargarCatalogo().catch(() => {});
+  } catch (e) {
+    if (!e.auth) {
+      try { localStorage.removeItem(K.pin); } catch (x) {}
+      msg('msgLogin', 'err', 'No hay conexión. Para entrar la primera vez se necesita señal.');
+    }
+  } finally {
+    $('btnLogin').disabled = false;
+  }
+};
+$('pin').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnLogin').onclick(); });
+
+$('btnSalir').onclick = () => {
+  if (cola.length) return msg('msgSync', 'err', `Hay ${cola.length} movimiento(s) sin enviar. Sincronizá antes de cerrar sesión.`);
+  if (!confirm('¿Cerrar sesión en este celular?')) return;
+  [K.pin, K.op, K.cat].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+  catalogo = null;
   refrescarTodo();
+  pedirLogin();
 };
 
 window.addEventListener('online', () => { pintarEstado(); sincronizar(); });
@@ -495,7 +541,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) sinc
 setInterval(() => { if (cola.length) sincronizar(); }, 60000);
 
 /******** Inicio ********/
-if (!operador()) $('cardOperador').classList.remove('oculto');
+if (!pinGuardado()) pedirLogin();
 refrescarTodo();
 if (cola.length) sincronizar(); else descargarCatalogo().catch(() => {});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

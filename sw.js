@@ -1,6 +1,6 @@
 // Service worker: guarda la app en el teléfono para que abra sin señal.
 // Al cambiar index.html, subir el número de versión para que los celulares la actualicen.
-const CACHE = 'deposito-v1';
+const CACHE = 'deposito-v2';
 const ARCHIVOS = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
